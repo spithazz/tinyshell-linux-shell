@@ -1,0 +1,71 @@
+To TinyShell είναι ένα μικρό, Unix κέλυφος γραμμένο από εσάς σε C/C++ για Linux, σχεδιασμένο να αντικατοπτρίζει τη βασική συμπεριφορά ενός σύγχρονου διερμηνέα εντολών, παραμένοντας ταυτόχρονα ελαφρύ και εκπαιδευτικό. Το έργο εξελίσσεται μέσα από πολλαπλές φάσεις, καθεμία από τις οποίες προσθέτει νέες δυνατότητες σε επίπεδο συστήματος, βασισμένες απευθείας στις POSIX κλήσεις.
+
+
+# Φάση 3: Έλεγχος Εργασιών – Εργασίες Υλοποίησης
+
+1. Εκτέλεση στο Παρασκήνιο με `&`: Τροποποιήστε τον parser εντολών του shell ώστε να ανιχνεύει το σύμβολο `&` στο τέλος, και όταν υπάρχει, παραλείψτε την κλήση `tcsetpgrp` και μην περιμένετε (block) για το παιδί—αντίθετα εκτυπώστε τον αριθμό εργασίας και το PID, και επιστρέψτε αμέσως στην προτροπή ενώ η διεργασία τρέχει στο δικό της process group.
+  
+  ```
+  tsh> sleep 100 &
+  [1] 12345
+  tsh> ls -la
+  ```
+  
+2. Χειρισμός Σημάτων για Ctrl-C και Ctrl-Z: Εγκαταστήστε handlers χρησιμοποιώντας `sigaction` ώστε το shell να αγνοεί τα `SIGINT` και `SIGTSTP`, και στη συνέχεια στη διεργασία-παιδί (μετά το `fork`, πριν το `exec`) επαναφέρετε αυτά τα σήματα σε `SIG_DFL` ώστε μόνο το process group της εργασίας προσκηνίου να λαμβάνει και να ανταποκρίνεται στα σήματα διακοπής και αναστολής από το τερματικό.
+  
+  ```
+  tsh> sleep 100
+  ^C
+  tsh> sleep 100
+  ^Z
+  [1]+ Stopped    sleep 100
+  tsh>
+  ```
+  
+3. Ενσωματωμένες Εντολές `fg` και `bg`: Υλοποιήστε την `fg` αναζητώντας την εργασία από το όρισμα `%N`, στέλνοντας `SIGCONT` στο process group της με `kill(-pgid, SIGCONT)`, καλώντας `tcsetpgrp` για να της δώσετε έλεγχο του τερματικού, και περιμένοντας να τελειώσει ή να ανασταλεί· υλοποιήστε την `bg` με τον ίδιο τρόπο αλλά παραλείψτε την κλήση `tcsetpgrp` και μην περιμένετε, επιτρέποντας στην εργασία να συνεχίσει να τρέχει στο παρασκήνιο.
+  
+  ```
+  tsh> sleep 100
+  ^Z
+  [1]+ Stopped    sleep 100
+  tsh> bg %1
+  [1]+ sleep 100 &
+  tsh> fg %1
+  sleep 100
+  ^C
+  tsh>
+  ```
+Phase 3: Job Control – Implementation Tasks
+
+1. Background Execution with `&`: Modify your shell's command parser to detect a trailing `&` token, and when present, skip the call to `tcsetpgrp` and do not block waiting for the child—instead print the job number and PID, then immediately return to the prompt while the process runs in its own process group.
+  
+  ```
+  tsh> sleep 100 &
+  [1] 12345
+  tsh> ls -la
+  ```
+  
+2. Signal Handling for Ctrl-C and Ctrl-Z: Install handlers using `sigaction` so the shell ignores `SIGINT` and `SIGTSTP`, then in the child process (after `fork`, before `exec`) reset these signals to `SIG_DFL` so that only the foreground job's process group receives and responds to terminal-generated interrupts and stops.
+  
+  ```
+  tsh> sleep 100
+  ^C
+  tsh> sleep 100
+  ^Z
+  [1]+ Stopped    sleep 100
+  tsh>
+  ```
+  
+3. `fg` and `bg` Builtins: Implement `fg` by looking up the job from a `%N` argument, sending `SIGCONT` to its process group with `kill(-pgid, SIGCONT)`, calling `tcsetpgrp` to give it terminal control, and waiting for it to finish or stop; implement `bg` identically but omit the `tcsetpgrp` call and do not wait, allowing the job to continue running in the background.
+  
+  ```
+  tsh> sleep 100
+  ^Z
+  [1]+ Stopped    sleep 100
+  tsh> bg %1
+  [1]+ sleep 100 &
+  tsh> fg %1
+  sleep 100
+  ^C
+  tsh>
+  ```
